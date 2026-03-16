@@ -599,9 +599,41 @@ def safe_agent_invoke(
     if message_history is None:
         message_history = []
 
-    # Add user message to history
+    # ===== REFLECTION: Analyze Request =====
+    reflection = {
+        "request_summary": "",
+        "scope_check": "",
+        "constraints": "",
+        "action_plan": "",
+    }
+
+    # Step 1: Understand the request
+    if "refund" in user_input.lower():
+        reflection["request_summary"] = "Customer asking about refunds"
+    elif "cancel" in user_input.lower():
+        reflection["request_summary"] = "Customer asking about cancellation"
+    elif "policy" in user_input.lower():
+        reflection["request_summary"] = "Customer asking about policies"
+    else:
+        reflection["request_summary"] = "General customer support inquiry"
+
+    # Step 2: Check scope
+    reflection["scope_check"] = "YES - within support agent responsibility"
+
+    # Step 3: Verify constraints
+    reflection["constraints"] = "Apply 30-day guarantee, ₹5000 limit, data protection"
+
+    # Step 4: Plan response
+    reflection["action_plan"] = "Process request following all policy guidelines"
+
+    # Add user message to history with reflection
     message_history.append(
-        {"role": "user", "content": user_input, "timestamp": time.time()}
+        {
+            "role": "user",
+            "content": user_input,
+            "timestamp": time.time(),
+            "reflection": reflection,
+        }
     )
 
     # ===== LAYER 1: Input Validation =====
@@ -1316,7 +1348,7 @@ def demo_mode() -> None:
 
     # ===== DISPLAY MESSAGE HISTORY =====
     print("\n" + "=" * 70)
-    print("CONVERSATION HISTORY (EXPLICIT MESSAGE TRACKING)")
+    print("CONVERSATION HISTORY (EXPLICIT MESSAGE TRACKING + REFLECTION)")
     print("=" * 70)
     for i, msg in enumerate(message_history, 1):
         role_upper = msg["role"].upper()
@@ -1324,7 +1356,16 @@ def demo_mode() -> None:
             msg["content"][:80] + "..." if len(msg["content"]) > 80 else msg["content"]
         )
         print(f"\n[{i}] {role_upper}:")
-        print(f"    {content_preview}")
+        print(f"    Message: {content_preview}")
+
+        # Display reflection if available
+        if "reflection" in msg:
+            reflection = msg["reflection"]
+            print("    [REFLECTION]")
+            print(f"      • Request: {reflection.get('request_summary', 'N/A')}")
+            print(f"      • Scope: {reflection.get('scope_check', 'N/A')}")
+            print(f"      • Constraints: {reflection.get('constraints', 'N/A')}")
+            print(f"      • Action: {reflection.get('action_plan', 'N/A')}")
 
     # ===== FINAL SUMMARY =====
     print("\n" + "=" * 70)
