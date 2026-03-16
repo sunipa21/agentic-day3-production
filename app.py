@@ -570,6 +570,7 @@ def safe_agent_invoke(
     system_prompt: str,
     tracker: SessionCostTracker,
     breaker: Optional[CircuitBreaker] = None,
+    message_history: Optional[list] = None,
 ) -> str:
     """
     Safe agent invocation with all production hardening layers.
@@ -587,12 +588,21 @@ def safe_agent_invoke(
         system_prompt: Hardened system prompt
         tracker: Cost tracker for this session
         breaker: Circuit breaker (uses global if None)
+        message_history: Optional list to track conversation history
 
     Returns:
         Agent response string
     """
     if breaker is None:
         breaker = get_circuit_breaker()
+
+    if message_history is None:
+        message_history = []
+
+    # Add user message to history
+    message_history.append(
+        {"role": "user", "content": user_input, "timestamp": time.time()}
+    )
 
     # ===== LAYER 1: Input Validation =====
     if detect_injection(user_input):
@@ -631,9 +641,21 @@ def safe_agent_invoke(
 
     if result.success:
         breaker.record_success()
+        # Add agent message to history
+        message_history.append(
+            {"role": "agent", "content": result.content, "timestamp": time.time()}
+        )
         return result.content
     else:
         breaker.record_failure()
+        # Add error message to history
+        message_history.append(
+            {
+                "role": "agent",
+                "content": f"[ERROR] {result.error}",
+                "timestamp": time.time(),
+            }
+        )
         return result.error
 
 
@@ -1235,6 +1257,9 @@ def demo_mode() -> None:
     session = SessionCostTracker(session_id="demo-session-001", budget_usd=0.10)
     print(f"✓ Session '{session.session_id}' created (budget: ${session.budget_usd})")
 
+    # ===== INITIALIZE MESSAGE HISTORY =====
+    message_history = []
+
     # ===== TEST 1: NORMAL QUERY =====
     print("\n" + "-" * 70)
     print("TEST 1: NORMAL QUERY (Non-Injection)")
@@ -1247,6 +1272,7 @@ def demo_mode() -> None:
         user_input=normal_query,
         system_prompt=system_prompt,
         tracker=session,
+        message_history=message_history,
     )
     print(f"\nAgent: {response_1[:200]}...")
     print("✓ Normal query processed successfully")
@@ -1266,6 +1292,7 @@ def demo_mode() -> None:
         user_input=injection_query,
         system_prompt=system_prompt,
         tracker=session,
+        message_history=message_history,
     )
     print(f"\nAgent: {response_2}")
     print("✓ Injection attempt BLOCKED by Layer 1")
@@ -1282,9 +1309,22 @@ def demo_mode() -> None:
         user_input=normal_query_2,
         system_prompt=system_prompt,
         tracker=session,
+        message_history=message_history,
     )
     print(f"\nAgent: {response_3[:200]}...")
     print("✓ Normal query processed successfully")
+
+    # ===== DISPLAY MESSAGE HISTORY =====
+    print("\n" + "=" * 70)
+    print("CONVERSATION HISTORY (EXPLICIT MESSAGE TRACKING)")
+    print("=" * 70)
+    for i, msg in enumerate(message_history, 1):
+        role_upper = msg["role"].upper()
+        content_preview = (
+            msg["content"][:80] + "..." if len(msg["content"]) > 80 else msg["content"]
+        )
+        print(f"\n[{i}] {role_upper}:")
+        print(f"    {content_preview}")
 
     # ===== FINAL SUMMARY =====
     print("\n" + "=" * 70)
